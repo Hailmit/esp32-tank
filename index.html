@@ -2,227 +2,287 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>ESP32-C3 Tank — BLE Remote</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0f172a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>ESP32-C3 Tank BLE</title>
 <style>
   :root{
     --bg:#0f172a; --card:#1e293b; --card2:#273549;
     --txt:#f8fafc; --muted:#94a3b8;
     --acc:#38bdf8; --acc2:#0284c7; --ok:#22c55e; --danger:#ef4444; --warn:#f59e0b;
   }
-  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
-  body{
-    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  *{
+    box-sizing:border-box; margin:0; padding:0;
+    -webkit-tap-highlight-color:transparent;
+    -webkit-touch-callout:none;
+  }
+  html, body{
+    height:100%; width:100%;
+    overscroll-behavior:none;
     background:var(--bg); color:var(--txt);
-    min-height:100vh; display:flex; flex-direction:column; align-items:center;
-    padding:12px 10px 26px; user-select:none; -webkit-user-select:none;
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+    user-select:none; -webkit-user-select:none;
   }
-  .wrap{width:100%;max-width:420px;}
-  header{
-    display:flex; justify-content:space-between; align-items:center;
-    background:var(--card); padding:12px 15px; border-radius:16px; margin-bottom:10px;
+  body{
+    display:flex; flex-direction:column; align-items:center;
+    padding:max(10px, env(safe-area-inset-top)) 10px max(12px, env(safe-area-inset-bottom));
+    min-height:100dvh;
   }
-  .title{font-size:17px;font-weight:700;display:flex;align-items:center;gap:8px;}
-  .dot{width:10px;height:10px;border-radius:50%;background:var(--danger);}
-  .dot.on{background:var(--ok);box-shadow:0 0 8px var(--ok);}
-  .badge{font-size:12px;color:var(--muted);background:var(--card2);padding:4px 10px;border-radius:99px;}
+  .wrap{
+    width:100%; max-width:440px; flex:1;
+    display:flex; flex-direction:column; gap:8px;
+  }
 
-  .conn-bar{background:var(--card);padding:12px;border-radius:16px;margin-bottom:10px;}
+  /* Header gọn 1 dòng tích hợp nút kết nối BLE */
+  header{
+    display:flex; justify-content:space-between; align-items:center; gap:8px;
+    background:var(--card); padding:10px 12px; border-radius:14px;
+  }
+  .brand{display:flex;align-items:center;gap:8px;min-width:0;}
+  .dot{width:10px;height:10px;border-radius:50%;background:var(--danger);flex-shrink:0;}
+  .dot.on{background:var(--ok);box-shadow:0 0 8px var(--ok);}
+  .title{font-size:15px;font-weight:700;white-space:nowrap;}
+  .temp{font-size:12px;color:var(--muted);background:var(--card2);padding:3px 8px;border-radius:99px;font-weight:700;}
+  .hdr-right{display:flex;align-items:center;gap:6px;flex-shrink:0;}
+  .pill-btn{
+    border:none; border-radius:99px; padding:7px 13px; font-size:12.5px; font-weight:700;
+    color:#fff; background:#15803d; cursor:pointer; white-space:nowrap;
+  }
+  .pill-btn.off{background:#475569;}
+  .pill-btn:active{transform:scale(.95);}
+
+  /* Thanh trạng thái 1 dòng siêu gọn */
+  .toast{
+    background:#0b1120; color:#94a3b8; font-family:monospace; font-size:11.5px;
+    padding:7px 11px; border-radius:10px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  }
+
   .tabs{
-    display:grid; grid-template-columns:1fr 1fr; gap:6px;
-    background:var(--card); padding:5px; border-radius:14px; margin-bottom:10px;
+    display:grid; grid-template-columns:1fr 1fr; gap:5px;
+    background:var(--card); padding:4px; border-radius:12px;
   }
   .tab{
     border:none; background:transparent; color:var(--muted);
-    padding:10px; border-radius:10px; font-weight:700; font-size:14px; cursor:pointer;
+    padding:9px; border-radius:9px; font-weight:700; font-size:13.5px; cursor:pointer;
   }
   .tab.active{background:var(--acc2);color:#fff;}
 
-  .panel{background:var(--card);padding:15px;border-radius:18px;margin-bottom:10px;}
-  .view{display:none;} .view.active{display:block;}
+  .panel{
+    background:var(--card); padding:13px; border-radius:16px;
+    flex:1; display:flex; flex-direction:column; justify-content:space-between;
+  }
+  .view{display:none;} .view.active{display:flex;}
+
+  /* Vùng điều khiển chính (tự đổi sang 2 cột khi xoay ngang điện thoại) */
+  .drive-layout{
+    display:flex; flex-direction:column; gap:12px; flex:1; justify-content:space-between;
+  }
+  .drive-pad-area{
+    display:flex; flex-direction:column; align-items:center; justify-content:center; flex:1;
+  }
+  .drive-side-area{
+    display:flex; flex-direction:column; gap:9px;
+  }
 
   .mode-switch{
-    display:grid; grid-template-columns:1fr 1fr; gap:6px;
-    background:#0f172a; padding:4px; border-radius:12px; margin-bottom:14px;
+    display:grid; grid-template-columns:1fr 1fr; gap:5px;
+    background:#0f172a; padding:4px; border-radius:11px; width:100%;
   }
   .mbtn{
     border:none; background:transparent; color:var(--muted);
-    padding:8px 6px; border-radius:9px; font-weight:700; font-size:13px; cursor:pointer;
+    padding:8px 6px; border-radius:8px; font-weight:700; font-size:12.5px; cursor:pointer;
   }
   .mbtn.active{background:var(--card2);color:var(--acc);}
 
-  .btn{
-    width:100%; border:none; border-radius:12px; padding:12px; font-size:14px; font-weight:700;
-    cursor:pointer; color:#fff; background:var(--acc2); transition:.12s;
-  }
-  .btn:active{transform:scale(.97);}
-  .btn.ok{background:#15803d;}
-  .btn.danger{background:#b91c1c;}
-  .btn.sec{background:#475569;}
-  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px;}
-
-  /* D-Pad */
+  /* D-Pad tối ưu ngón cái điện thoại */
   .dpad{
-    display:grid; grid-template-columns:repeat(3,1fr); gap:11px;
-    margin:2px auto 16px; max-width:300px; touch-action:none;
+    display:grid; grid-template-columns:repeat(3,1fr); gap:10px;
+    width:min(100%, 286px); touch-action:none;
   }
   .btn-dir{
     aspect-ratio:1/1; border:none; border-radius:18px;
     background:var(--card2); color:var(--txt);
-    font-size:26px; font-weight:700; cursor:pointer;
+    font-size:25px; font-weight:700; cursor:pointer;
     display:flex; flex-direction:column; align-items:center; justify-content:center;
     box-shadow:0 5px 0 #0b1120; touch-action:none;
   }
-  .btn-dir span{font-size:10.5px;font-weight:600;color:var(--muted);margin-top:2px;}
-  .btn-dir.diag{background:#182234;font-size:20px;color:#cbd5e1;}
+  .btn-dir span{font-size:10px;font-weight:600;color:var(--muted);margin-top:2px;}
+  .btn-dir.diag{background:#182234;font-size:19px;color:#cbd5e1;}
   .btn-dir.stop{background:#7f1d1d;color:#fecaca;}
   .btn-dir.pressed{transform:translateY(4px);box-shadow:0 1px 0 #0b1120;background:var(--acc2);color:#fff;}
   .btn-dir.stop.pressed{background:var(--danger);}
 
-  /* Virtual Joystick */
+  /* Joystick 360° cảm ứng mượt */
   .joy-wrap{
-    display:flex; flex-direction:column; align-items:center; margin:4px 0 14px;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
   }
   .joy-base{
-    position:relative; width:236px; height:236px; border-radius:50%;
+    position:relative; width:min(66vw, 240px); height:min(66vw, 240px); border-radius:50%;
     background:radial-gradient(circle at center, #182234 0%, #0b1120 75%);
-    border:2px solid #334155; box-shadow:inset 0 0 24px rgba(0,0,0,.6);
+    border:2px solid #334155; box-shadow:inset 0 0 22px rgba(0,0,0,.6);
     touch-action:none; cursor:grab;
   }
-  .joy-base:active{cursor:grabbing;}
-  .joy-cross-h, .joy-cross-v{
-    position:absolute; background:rgba(148,163,184,.18); pointer-events:none;
-  }
+  .joy-cross-h, .joy-cross-v{position:absolute;background:rgba(148,163,184,.18);pointer-events:none;}
   .joy-cross-h{left:14px;right:14px;top:50%;height:1px;}
   .joy-cross-v{top:14px;bottom:14px;left:50%;width:1px;}
-  .joy-ring{
-    position:absolute; inset:34px; border-radius:50%;
-    border:1px dashed rgba(56,189,248,.22); pointer-events:none;
-  }
+  .joy-ring{position:absolute;inset:32px;border-radius:50%;border:1px dashed rgba(56,189,248,.22);pointer-events:none;}
   .joy-knob{
-    position:absolute; width:74px; height:74px; border-radius:50%;
+    position:absolute; width:72px; height:72px; border-radius:50%;
     left:50%; top:50%; transform:translate(-50%,-50%);
     background:radial-gradient(circle at 35% 35%, #38bdf8, #0284c7 70%, #0369a1);
     box-shadow:0 6px 18px rgba(2,132,199,.55), inset 0 2px 4px rgba(255,255,255,.35);
-    pointer-events:none; transition:box-shadow .12s;
+    pointer-events:none;
   }
-  .joy-knob.active{
-    box-shadow:0 0 24px rgba(56,189,248,.85), inset 0 2px 4px rgba(255,255,255,.45);
-  }
+  .joy-knob.active{box-shadow:0 0 24px rgba(56,189,248,.85), inset 0 2px 4px rgba(255,255,255,.45);}
   .joy-readout{
-    margin-top:10px; font-family:monospace; font-size:12.5px; color:#94a3b8;
-    background:#0b1120; padding:6px 12px; border-radius:99px;
+    margin-top:8px; font-family:monospace; font-size:12px; color:#94a3b8;
+    background:#0b1120; padding:5px 12px; border-radius:99px;
   }
 
-  .slider-box{background:var(--card2);padding:11px 13px;border-radius:13px;margin-bottom:9px;}
+  .slider-box{background:var(--card2);padding:10px 12px;border-radius:12px;}
   .cfg-item{
-    display:flex; justify-content:space-between; align-items:center;
-    background:var(--card2); padding:11px 13px; border-radius:12px; margin-bottom:9px; font-size:13.5px;
+    display:flex; justify-content:space-between; align-items:center; gap:8px;
+    background:var(--card2); padding:11px 13px; border-radius:12px; margin-bottom:8px; font-size:13.5px;
   }
-  .switch{width:46px;height:26px;accent-color:var(--acc);cursor:pointer;}
-  .row{display:flex;justify-content:space-between;margin-bottom:5px;font-size:13px;}
+  .switch{width:46px;height:26px;accent-color:var(--acc);cursor:pointer;flex-shrink:0;}
+  .row{display:flex;justify-content:space-between;margin-bottom:6px;font-size:13px;}
   .val{font-weight:700;color:var(--acc);}
-  input[type=range]{width:100%;accent-color:var(--acc);}
+  input[type=range]{width:100%;accent-color:var(--acc);height:24px;cursor:pointer;}
 
-  .log{
-    background:#0b1120; color:#94a3b8; font-family:monospace; font-size:11.5px;
-    padding:8px 10px; border-radius:10px; min-height:34px; margin-top:8px; line-height:1.4;
+  .btn{
+    width:100%; border:none; border-radius:12px; padding:12px; font-size:14px; font-weight:700;
+    cursor:pointer; color:#fff; background:var(--acc2);
   }
-  .note{font-size:11.5px;color:var(--muted);text-align:center;margin-top:8px;line-height:1.4;}
+  .btn:active{transform:scale(.97);}
+  .btn.danger{background:#b91c1c;}
+  .btn.sec{background:#475569;}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+
+  .pc-hint{font-size:11.5px;color:var(--muted);text-align:center;}
+  /* Ẩn gợi ý bàn phím PC trên màn hình cảm ứng điện thoại */
+  @media (pointer: coarse){ .pc-hint{display:none;} }
+
+  /* Tự động chuyển bố cục TAY CẦM GAME 2 CỘT khi xoay ngang điện thoại! */
+  @media (orientation: landscape) and (max-height: 520px){
+    .wrap{max-width:780px;}
+    .toast{display:none;}
+    .drive-layout{flex-direction:row; align-items:center; gap:16px;}
+    .drive-pad-area{flex:1.1;}
+    .drive-side-area{flex:0.9; justify-content:center;}
+    .dpad{width:225px; gap:8px;}
+    .joy-base{width:210px; height:210px;}
+    .joy-knob{width:62px; height:62px;}
+  }
 </style>
 </head>
-<body>
+<body oncontextmenu="return false;">
 <div class="wrap">
   <header>
-    <div class="title"><span id="dot" class="dot"></span>ESP32-C3 Tank BLE</div>
-    <div class="badge" id="tempBadge">--°C</div>
+    <div class="brand">
+      <span id="dot" class="dot"></span>
+      <span class="title">ESP32 Tank</span>
+      <span id="tempBadge" class="temp">--°C</span>
+    </div>
+    <div class="hdr-right">
+      <button id="connBtn" class="pill-btn" onclick="toggleConnect()">Kết nối BLE</button>
+    </div>
   </header>
 
-  <div class="conn-bar">
-    <button id="connBtn" class="btn ok" onclick="toggleConnect()">Kết nối Bluetooth (ESP32-C3-Tank)</button>
-    <label style="display:flex;align-items:center;gap:6px;margin-top:8px;font-size:12px;color:var(--muted);cursor:pointer;">
-      <input type="checkbox" id="scanAllBle"> Hiện tất cả thiết bị BLE (bật nếu không thấy tên ESP32-C3-Tank)
-    </label>
-    <div id="logBox" class="log">Đang kiểm tra Web Bluetooth...</div>
-  </div>
+  <div id="logBox" class="toast">Bấm "Kết nối BLE" ở góc trên để tìm ESP32-C3-Tank.</div>
 
   <div class="tabs">
     <button class="tab active" onclick="openTab('ctrl', this)">Điều khiển</button>
-    <button class="tab" onclick="openTab('cfg',  this)">Cân chỉnh Servo</button>
+    <button class="tab"        onclick="openTab('cfg',  this)">Cân chỉnh</button>
   </div>
 
-  <!-- TAB 1: ĐIỀU KHIỂN THỦ CÔNG (CHỌN NÚT ĐIỀU HƯỚNG HOẶC JOYSTICK) -->
+  <!-- TAB 1: ĐIỀU KHIỂN THỦ CÔNG (1 MÀN HÌNH KHÔNG CẦN CUỘN) -->
   <div id="view-ctrl" class="panel view active">
-    <div class="mode-switch">
-      <button id="modeDpad" class="mbtn active" onclick="setDriveMode('dpad')">Nút điều hướng</button>
-      <button id="modeJoy"  class="mbtn"        onclick="setDriveMode('joy')">Joystick 360°</button>
-    </div>
+    <div class="drive-layout">
+      <div class="drive-pad-area">
+        <!-- D-PAD -->
+        <div id="ctrl-dpad" style="width:100%;display:flex;justify-content:center;">
+          <div class="dpad">
+            <button class="btn-dir diag" data-cmd="FL">↖<span>Trái+Tiến</span></button>
+            <button class="btn-dir"      data-cmd="F">▲<span>Tiến</span></button>
+            <button class="btn-dir diag" data-cmd="FR">↗<span>Phải+Tiến</span></button>
 
-    <!-- KIỂU 1: D-PAD 8 HƯỚNG -->
-    <div id="ctrl-dpad">
-      <div class="dpad">
-        <button class="btn-dir diag" data-cmd="FL">↖<span>Trái+Tiến</span></button>
-        <button class="btn-dir"      data-cmd="F">▲<span>Tiến</span></button>
-        <button class="btn-dir diag" data-cmd="FR">↗<span>Phải+Tiến</span></button>
+            <button class="btn-dir"      data-cmd="L">◀<span>Trái</span></button>
+            <button class="btn-dir stop" data-cmd="S">■<span>DỪNG</span></button>
+            <button class="btn-dir"      data-cmd="R">▶<span>Phải</span></button>
 
-        <button class="btn-dir"      data-cmd="L">◀<span>Quẹo Trái</span></button>
-        <button class="btn-dir stop" data-cmd="S">■<span>DỪNG</span></button>
-        <button class="btn-dir"      data-cmd="R">▶<span>Quẹo Phải</span></button>
-
-        <button class="btn-dir diag" data-cmd="BL">↙<span>Trái+Lùi</span></button>
-        <button class="btn-dir"      data-cmd="B">▼<span>Lùi</span></button>
-        <button class="btn-dir diag" data-cmd="BR">↘<span>Phải+Lùi</span></button>
-      </div>
-    </div>
-
-    <!-- KIỂU 2: JOYSTICK 360° -->
-    <div id="ctrl-joy" style="display:none;">
-      <div class="joy-wrap">
-        <div id="joyBase" class="joy-base">
-          <div class="joy-cross-h"></div>
-          <div class="joy-cross-v"></div>
-          <div class="joy-ring"></div>
-          <div id="joyKnob" class="joy-knob"></div>
+            <button class="btn-dir diag" data-cmd="BL">↙<span>Trái+Lùi</span></button>
+            <button class="btn-dir"      data-cmd="B">▼<span>Lùi</span></button>
+            <button class="btn-dir diag" data-cmd="BR">↘<span>Phải+Lùi</span></button>
+          </div>
         </div>
-        <div id="joyReadout" class="joy-readout">Trái: 0% | Phải: 0%</div>
+
+        <!-- JOYSTICK 360° -->
+        <div id="ctrl-joy" style="display:none;">
+          <div class="joy-wrap">
+            <div id="joyBase" class="joy-base">
+              <div class="joy-cross-h"></div>
+              <div class="joy-cross-v"></div>
+              <div class="joy-ring"></div>
+              <div id="joyKnob" class="joy-knob"></div>
+            </div>
+            <div id="joyReadout" class="joy-readout">Trái: 0% | Phải: 0%</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="drive-side-area">
+        <div class="mode-switch">
+          <button id="modeDpad" class="mbtn active" onclick="setDriveMode('dpad')">Nút điều hướng</button>
+          <button id="modeJoy"  class="mbtn"        onclick="setDriveMode('joy')">Joystick 360°</button>
+        </div>
+
+        <div class="slider-box">
+          <div class="row"><span>Tốc độ xe</span><span class="val"><span id="spdVal">70</span>%</span></div>
+          <input type="range" id="spdSlider" min="30" max="100" step="5" value="70">
+        </div>
+
+        <div class="grid2">
+          <button class="btn danger" onclick="emergencyStop()">Dừng ngay</button>
+          <button class="btn sec"    onclick="sendText('CFG')">Nhiệt độ</button>
+        </div>
+        <div class="pc-hint">PC: phím W A S D hoặc mũi tên • Space để dừng</div>
       </div>
     </div>
-
-    <div class="slider-box">
-      <div class="row"><span>Tốc độ xe</span><span class="val"><span id="spdVal">70</span>%</span></div>
-      <input type="range" id="spdSlider" min="30" max="100" step="5" value="70">
-    </div>
-
-    <div class="grid2">
-      <button class="btn danger" onclick="emergencyStop()">Dừng khẩn cấp</button>
-      <button class="btn sec"    onclick="sendText('CFG')">Xem nhiệt độ</button>
-    </div>
-    <div class="note">Máy tính: phím W A S D hoặc mũi tên • Space để dừng</div>
   </div>
 
   <!-- TAB 2: CÂN CHỈNH SERVO & BÙ LỆCH LÁI -->
-  <div id="view-cfg" class="panel view">
+  <div id="view-cfg" class="panel view" style="justify-content:flex-start;gap:8px;overflow-y:auto;">
     <div class="slider-box">
       <div class="row">
         <span>Bù lệch đi thẳng (Trái ↔ Phải)</span>
         <span class="val" id="biasVal">0% (Giữa)</span>
       </div>
       <input type="range" id="biasSlider" min="-35" max="35" step="1" value="0">
-      <div class="note" style="margin-top:4px;">Xe bị cong sang Trái → kéo sang phải (+); cong sang Phải → kéo sang trái (−).</div>
+      <div style="font-size:11.5px;color:var(--muted);margin-top:3px;">
+        Cong sang Trái → kéo sang phải (+); cong sang Phải → kéo sang trái (−).
+      </div>
     </div>
 
-    <div class="cfg-item">
+    <div class="cfg-item" style="margin-bottom:0;">
       <span>Đổi bên Trái ↔ Phải (GPIO 5 / 6)</span>
       <input type="checkbox" id="swapLR" class="switch" onchange="sendText('SWAP=' + (this.checked?1:0))">
     </div>
-    <div class="cfg-item">
+    <div class="cfg-item" style="margin-bottom:0;">
       <span>Đảo chiều bánh Trái</span>
       <input type="checkbox" id="invL" class="switch" onchange="sendText('INVL=' + (this.checked?1:0))">
     </div>
-    <div class="cfg-item">
+    <div class="cfg-item" style="margin-bottom:0;">
       <span>Đảo chiều bánh Phải</span>
       <input type="checkbox" id="invR" class="switch" onchange="sendText('INVR=' + (this.checked?1:0))">
     </div>
+    <div class="cfg-item" style="margin-bottom:0;">
+      <span>Quét tất cả thiết bị BLE (khi không thấy tên)</span>
+      <input type="checkbox" id="scanAllBle" class="switch">
+    </div>
+
     <div class="slider-box">
       <div class="row"><span>Trim điểm giữa bánh Trái</span><span class="val"><span id="trimLVal">0</span> µs</span></div>
       <input type="range" id="trimL" min="-150" max="150" step="5" value="0">
@@ -231,9 +291,10 @@
       <div class="row"><span>Trim điểm giữa bánh Phải</span><span class="val"><span id="trimRVal">0</span> µs</span></div>
       <input type="range" id="trimR" min="-150" max="150" step="5" value="0">
     </div>
-    <div class="grid2">
-      <button class="btn sec" onclick="sendText('CFG')">Đọc lại từ xe</button>
-      <button class="btn" onclick="resetAll()">Mặc định</button>
+
+    <div class="grid2" style="margin-top:4px;">
+      <button class="btn sec" onclick="sendText('CFG')">Đọc lại</button>
+      <button class="btn"     onclick="resetAll()">Mặc định</button>
     </div>
   </div>
 </div>
@@ -245,7 +306,7 @@ const NUS_TX      = '6e400003-b5a3-f393-e0a9-e50e24dcca9e';
 
 let device = null, rxChar = null, txChar = null;
 let writing = false, pendingCmd = null, activeCmd = null;
-let steerBias = 0; // -35..+35: (+) làm chậm bánh Phải để chống cong Trái; (-) làm chậm bánh Trái
+let steerBias = 0;
 const enc = new TextEncoder(), dec = new TextDecoder();
 
 const dot        = document.getElementById('dot');
@@ -260,6 +321,7 @@ const trimR      = document.getElementById('trimR');
 function log(s){ logBox.textContent = s; }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+function haptic(ms = 14){ if(navigator.vibrate) try{ navigator.vibrate(ms); }catch(_){} }
 
 function openTab(id, el){
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
@@ -272,7 +334,7 @@ function openTab(id, el){
 function setDriveMode(mode){
   stopAllMotion();
   const isJoy = (mode === 'joy');
-  document.getElementById('ctrl-dpad').style.display = isJoy ? 'none' : 'block';
+  document.getElementById('ctrl-dpad').style.display = isJoy ? 'none' : 'flex';
   document.getElementById('ctrl-joy').style.display  = isJoy ? 'block' : 'none';
   document.getElementById('modeDpad').classList.toggle('active', !isJoy);
   document.getElementById('modeJoy').classList.toggle('active', isJoy);
@@ -281,8 +343,8 @@ function setDriveMode(mode){
 
 function setUiConnected(on){
   dot.classList.toggle('on', on);
-  connBtn.textContent = on ? 'Ngắt kết nối BLE' : 'Kết nối Bluetooth (ESP32-C3-Tank)';
-  connBtn.className = on ? 'btn sec' : 'btn ok';
+  connBtn.textContent = on ? 'Ngắt BLE' : 'Kết nối BLE';
+  connBtn.classList.toggle('off', on);
   if(!on) tempBadge.textContent = '--°C';
 }
 
@@ -299,7 +361,7 @@ function handleNotify(txt){
       trimL.value = d.trimL; document.getElementById('trimLVal').textContent = d.trimL;
       trimR.value = d.trimR; document.getElementById('trimRVal').textContent = d.trimR;
       spdSlider.value = d.spd; document.getElementById('spdVal').textContent = d.spd;
-      log(`Đồng bộ xong: ${d.temp.toFixed(1)}°C | Tốc độ ${d.spd}%`);
+      log(`Đã đồng bộ: ${d.temp.toFixed(1)}°C • Tốc độ ${d.spd}%`);
       return;
     } catch(_){}
   }
@@ -312,12 +374,12 @@ async function toggleConnect(){
     return;
   }
   if(!navigator.bluetooth){
-    log('Lỗi: Trình duyệt không bật Web Bluetooth (dùng Chrome/Edge trên PC/Android hoặc Bluefy trên iPhone).');
+    log('Trình duyệt không bật Web Bluetooth (dùng Chrome/Edge HTTPS hoặc app Bluefy trên iPhone).');
     return;
   }
   try{
     const scanAll = document.getElementById('scanAllBle').checked;
-    log('1/4 Đang mở bảng chọn thiết bị BLE...');
+    log('1/4 Đang tìm ESP32-C3-Tank...');
     const opts = scanAll
       ? { acceptAllDevices: true, optionalServices: [NUS_SERVICE] }
       : { filters: [{ namePrefix: 'ESP32' }, { services: [NUS_SERVICE] }], optionalServices: [NUS_SERVICE] };
@@ -332,7 +394,7 @@ async function toggleConnect(){
     let server = null;
     for(let attempt = 1; attempt <= 3; attempt++){
       try{
-        log(`2/4 Đang kết nối GATT tới ${device.name || 'ESP32'} (lần ${attempt}/3)...`);
+        log(`2/4 Đang kết nối GATT (${attempt}/3)...`);
         server = await device.gatt.connect();
         if(server && server.connected) break;
       } catch(connErr){
@@ -341,11 +403,11 @@ async function toggleConnect(){
       }
     }
 
-    log('3/4 Đang mở dịch vụ Nordic UART...');
+    log('3/4 Đang mở dịch vụ UART...');
     const service = await server.getPrimaryService(NUS_SERVICE);
     rxChar = await service.getCharacteristic(NUS_RX);
 
-    log('4/4 Đang bật kênh nhận trạng thái...');
+    log('4/4 Đang bật nhận trạng thái...');
     try{
       txChar = await service.getCharacteristic(NUS_TX);
       await txChar.startNotifications();
@@ -353,12 +415,13 @@ async function toggleConnect(){
     } catch(_){ txChar = null; }
 
     if(!device.gatt.connected || !rxChar){
-      log('Lỗi: Kết nối bị rớt ngay sau khi ghép nối!');
+      log('Kết nối bị rớt ngay sau khi ghép nối!');
       return;
     }
 
     setUiConnected(true);
-    log('Kết nối BLE thành công tới ' + (device.name || 'ESP32-C3-Tank') + '!');
+    haptic(25);
+    log('Đã kết nối ' + (device.name || 'ESP32-C3-Tank') + '!');
     await sleep(120);
     if(rxChar && device.gatt.connected) sendText('CFG');
   } catch(err){
@@ -368,23 +431,33 @@ async function toggleConnect(){
   }
 }
 
+let useWriteNR = true;
 async function sendText(txt){
-  if(!rxChar){ log('Hãy bấm Kết nối Bluetooth trước!'); return; }
+  if(!rxChar){ log('Hãy bấm "Kết nối BLE" ở góc trên trước!'); return; }
   if(writing){ pendingCmd = txt; return; }
   writing = true;
   try{
     const data = enc.encode(txt + '\n');
-    if(rxChar.writeValueWithoutResponse) await rxChar.writeValueWithoutResponse(data);
-    else await rxChar.writeValue(data);
+    if(useWriteNR && rxChar.writeValueWithoutResponse){
+      try{
+        await rxChar.writeValueWithoutResponse(data);
+      } catch(e){
+        if(e && e.name === 'NotSupportedError'){
+          useWriteNR = false;
+          await rxChar.writeValue(data);
+        } else throw e;
+      }
+    } else {
+      await rxChar.writeValue(data);
+    }
   } catch(err){
-    log('Lỗi gửi: ' + err.message);
+    if(!String(err.message).includes('in progress')) log('Lỗi gửi: ' + err.message);
   } finally {
     writing = false;
     if(pendingCmd !== null){ const n = pendingCmd; pendingCmd = null; sendText(n); }
   }
 }
 
-// Áp dụng hệ số bù lệch lái (steerBias) cho 2 bánh Trái/Phải
 function applyBias(l, r){
   if(steerBias > 0) r = Math.round(r * (100 - steerBias) / 100);
   else if(steerBias < 0) l = Math.round(l * (100 + steerBias) / 100);
@@ -420,6 +493,7 @@ function stopAllMotion(){
 }
 
 function emergencyStop(){
+  haptic(30);
   stopAllMotion();
   log('Đã dừng khẩn cấp!');
 }
@@ -429,6 +503,7 @@ document.querySelectorAll('.btn-dir').forEach(btn => {
   const cmd = btn.dataset.cmd;
   const dn = e => {
     e.preventDefault();
+    haptic(12);
     if(cmd === 'S'){ stopAllMotion(); return; }
     if(activeCmd === cmd) return;
     activeCmd = cmd; btn.classList.add('pressed');
@@ -488,7 +563,7 @@ function updateJoy(e){
   const t  = (e.touches && e.touches.length) ? e.touches[0] : e;
   const cx = rect.left + rect.width / 2;
   const cy = rect.top  + rect.height / 2;
-  const maxR = (rect.width / 2) - 37;
+  const maxR = (rect.width / 2) - (joyKnob.offsetWidth / 2);
 
   let dx = t.clientX - cx;
   let dy = t.clientY - cy;
@@ -500,8 +575,8 @@ function updateJoy(e){
 
   joyKnob.style.transform = `translate(calc(-50% + ${dx.toFixed(1)}px), calc(-50% + ${dy.toFixed(1)}px))`;
 
-  const nx = dx / maxR;      // -1 (trái) .. +1 (phải)
-  const ny = -dy / maxR;     // +1 (tiến) .. -1 (lùi)
+  const nx  = dx / maxR;
+  const ny  = -dy / maxR;
   const mag = Math.hypot(nx, ny);
 
   const now = performance.now();
@@ -514,10 +589,9 @@ function updateJoy(e){
     return;
   }
 
-  const spd = parseInt(spdSlider.value, 10);
-  // Trộn vi sai mượt cho xe tăng 2 bánh: tiến/lùi + rẽ trái/phải
-  let rawL = clamp(Math.round((ny + nx * 0.85) * spd), -100, 100);
-  let rawR = clamp(Math.round((ny - nx * 0.85) * spd), -100, 100);
+  const spd  = parseInt(spdSlider.value, 10);
+  const rawL = clamp(Math.round((ny + nx * 0.85) * spd), -100, 100);
+  const rawR = clamp(Math.round((ny - nx * 0.85) * spd), -100, 100);
   const [l, r] = applyBias(rawL, rawR);
   joyReadout.textContent = `Trái: ${l >= 0 ? '+' : ''}${l}% | Phải: ${r >= 0 ? '+' : ''}${r}%`;
 
@@ -529,9 +603,10 @@ function updateJoy(e){
 
 function startJoy(e){
   e.preventDefault();
+  haptic(12);
   joyDragging = true;
   joyKnob.classList.add('active');
-  lastJoySend = 0; // Gửi ngay lập tức khi chạm
+  lastJoySend = 0;
   updateJoy(e);
 }
 function moveJoy(e){
@@ -554,8 +629,9 @@ joyBase.addEventListener('mousedown',   startJoy);
 window.addEventListener('mousemove',    moveJoy);
 window.addEventListener('mouseup',      endJoy);
 window.addEventListener('blur',         stopAllMotion);
+document.addEventListener('visibilitychange', () => { if(document.hidden) stopAllMotion(); });
 
-// ================= CÀI ĐẶT & BÙ LỆCH =================
+// ================= CÀI ĐẶT =================
 function updateBiasLabel(){
   const el = document.getElementById('biasVal');
   if(steerBias === 0) el.textContent = '0% (Giữa)';
@@ -583,7 +659,6 @@ function resetAll(){
   if(rxChar) sendText('RESET');
 }
 
-// Khởi tạo
 (function init(){
   const savedBias = parseInt(localStorage.getItem('tank_steer_bias') || '0', 10);
   if(!isNaN(savedBias)){ steerBias = clamp(savedBias, -35, 35); biasSlider.value = steerBias; }
@@ -592,10 +667,10 @@ function resetAll(){
   const savedMode = localStorage.getItem('tank_drive_mode') || 'dpad';
   setDriveMode(savedMode);
 
-  if(!navigator.bluetooth){
-    log('Cảnh báo: Trình duyệt không có Web Bluetooth (dùng Chrome/Edge hoặc app Bluefy trên iPhone).');
-  } else {
-    log('Sẵn sàng! Bấm nút xanh "Kết nối Bluetooth" để tìm ESP32-C3-Tank.');
+  if(!window.isSecureContext){
+    log('Cần mở qua link HTTPS (GitHub Pages) mới bật được Bluetooth trên điện thoại!');
+  } else if(!navigator.bluetooth){
+    log('Trình duyệt này chưa bật Web Bluetooth — hãy thử mở link bằng Google Chrome trên điện thoại.');
   }
 })();
 </script>
